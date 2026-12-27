@@ -1,6 +1,7 @@
 #pragma once
 #include "DistrhoPlugin.hpp"
 #include "Nucleo.hpp"
+#include "Licencia.hpp"
 
 START_NAMESPACE_DISTRHO
 
@@ -8,13 +9,14 @@ class PluginAntefrase : public Plugin {
 public:
     PluginAntefrase();
     af::Nucleo n;
+    const std::shared_ptr<af::lic::Gestor> licencia = af::lic::Gestor::compartido();
 protected:
     const char* getLabel() const override { return "Antefrase"; }
     const char* getDescription() const override { return "Reverb inverso, stutters y chops para antes de que entre la voz."; }
     const char* getMaker() const override { return "YXC"; }
     const char* getHomePage() const override { return ""; }
     const char* getLicense() const override { return "Propietaria"; }
-    uint32_t getVersion() const override { return d_version(0, 1, 0); }
+    uint32_t getVersion() const override { return d_version(0, 2, 0); }
     void initParameter(uint32_t i, Parameter& p) override;
     void initState(uint32_t i, State& s) override;
     float getParameterValue(uint32_t i) const override { return n.par[i].load(); }
