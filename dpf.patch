@@ -1,0 +1,27 @@
+diff --git a/distrho/src/DistrhoPluginVST3.cpp b/distrho/src/DistrhoPluginVST3.cpp
+index 7295c89..a0f9c62 100644
+--- a/distrho/src/DistrhoPluginVST3.cpp
++++ b/distrho/src/DistrhoPluginVST3.cpp
+@@ -1447,9 +1447,9 @@ public:
+                 fTimePosition.bbt.beatType    = 4.0f;
+             }
+ 
+-            fTimePosition.bbt.barStartTick = fTimePosition.bbt.ticksPerBeat*
+-                                             fTimePosition.bbt.beatsPerBar*
+-                                             (fTimePosition.bbt.bar-1);
++            // ANTEFRASE: posicion cruda en negras, sin el redondeo a compases (falla en 7/8 y similares)
++            fTimePosition.bbt.valid = (ctx->state & V3_PROCESS_CTX_PROJECT_TIME_VALID) != 0;
++            fTimePosition.bbt.barStartTick = ctx->project_time_quarters;
+ 
+             fPlugin.setTimePosition(fTimePosition);
+         }
+@@ -4145,7 +4145,8 @@ struct dpf_audio_processor : v3_audio_processor_cpp {
+         PluginVst3* const vst3 = processor->vst3;
+         DISTRHO_SAFE_ASSERT_RETURN(vst3 != nullptr, 0);
+ 
+-        return processor->vst3->getTailSamples();
++        // ANTEFRASE: cola infinita. La previa suena cuando la entrada esta en silencio, el host no tiene que dormir el plugin
++        return 0xffffffffu;
+     }
+ };
+ 
