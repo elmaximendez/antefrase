@@ -3,3 +3,6 @@ Framework: https://github.com/DISTRHO/DPF, commit 4238e1c7f0351bbe488d79f0899c54
 2. En Ubuntu: apt install g++-mingw-w64-x86-64-posix make
 3. ./win.sh  -> deja el VST3 en ../bin_win
 Pruebas: test/motor.cpp, test/nucleo.cpp y test/host.cpp (usan rutas de la maquina donde se escribieron).
+test/licencia.cpp prueba la activacion con un Gumroad falso y no necesita DPF:
+  g++ -std=c++17 test/licencia.cpp Licencia.cpp -pthread -o /tmp/licencia && /tmp/licencia
+Desde la 0.2 test/host.cpp abre el plugin en la pantalla de activacion si la computadora no tiene licencia.

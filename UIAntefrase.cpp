@@ -17,11 +17,12 @@ static Paleta paleta(bool claro) {
 }
 
 class UIAntefrase : public UI {
-    enum Accion { zNada, zPreset, zValor, zPrende, zPerilla, zOir, zCapturar, zCargar, zDeshacer, zRehacer, zTema, zTamano, zEscuchar, zLoop, zFrase, zMover, zDetectar, zBorrar, zVariante, zArrastrar, zOnda, zEjemplo };
+    enum Accion { zNada, zPreset, zValor, zPrende, zPerilla, zOir, zCapturar, zCargar, zDeshacer, zRehacer, zTema, zTamano, zEscuchar, zLoop, zFrase, zMover, zDetectar, zBorrar, zVariante, zArrastrar, zOnda, zEjemplo, zClave, zPegar, zActivar, zComprar };
     struct Zona { float x, y, w, h; Accion q; int a; float b; };
     struct Foto { Ajustes a; Marcas m; };
 
-    Nucleo& n; Paleta C;
+    Nucleo& n; const std::shared_ptr<lic::Gestor> licencia; Paleta C;
+    std::string clave, avisoLic; bool avisoMal = false; unsigned licV = 0; double tLic = 0;
     FontId fMedio, fFuerte, fAncho;
     std::vector<Zona> zonas; Zona apr{0, 0, 0, 0, zNada, 0, 0}; int sobre = -1;
     float mx = -1, my = -1, ax = 0, ay = 0; double valArr = 0; uint32_t tUlt = 0; Zona zUlt{0, 0, 0, 0, zNada, 0, 0};
@@ -32,14 +33,14 @@ class UIAntefrase : public UI {
     std::string expRuta[2]; unsigned expV[2] = {0, 0};
 
 public:
-    UIAntefrase() : UI(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT), n(static_cast<PluginAntefrase*>(getPluginInstancePointer())->n), C(paleta(n.claro)) {
+    UIAntefrase() : UI(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT), n(static_cast<PluginAntefrase*>(getPluginInstancePointer())->n), licencia(static_cast<PluginAntefrase*>(getPluginInstancePointer())->licencia), C(paleta(n.claro)) {
         fMedio = createFontFromMemory("medio", fuente_medio, sizeof fuente_medio, false);
         fFuerte = createFontFromMemory("fuerte", fuente_fuerte, sizeof fuente_fuerte, false);
         fAncho = createFontFromMemory("ancho", fuente_ancho, sizeof fuente_ancho, false);
         setGeometryConstraints(uint(W * .6f), uint(H * .6f), true);
         int w, h; areaDePantalla(w, h); double s = std::min({getScaleFactor(), (w - 40) / double(W), (h - 110) / double(H)}); s = std::max(.6, s);
         if (std::fabs(s - 1) > .01) setSize(uint(W * s), uint(H * s));
-        leer(); base = foto(); vozV = n.vozV();
+        leer(); base = foto(); vozV = n.vozV(); licV = licencia->terminadas();
     }
 
 protected:
@@ -47,7 +48,7 @@ protected:
     void stateChanged(const char*, const char*) override { repaint(); }
 
     void uiIdle() override {
-        t0 += 1. / 60; bool ya = false;
+        t0 += 1. / 60; bool ya = mirarLicencia();
         if (n.vozV() != vozV) { vozV = n.vozV(); leer(); hist.clear(); fut.clear(); base = foto(); sel = -1; expV[0] = expV[1] = 0; setParameterValue(pCorte, n.par[pCorte]); ya = true; }
         if (n.version() != verV) { verV = n.version(); leer(); ya = true; }
         const int c = n.captura.load(); if (c != capV || c != capNada) { capV = c; ya = true; }
@@ -202,6 +203,7 @@ private:
     void onNanoDisplay() override {
         zonas.clear(); if (n.claro != (C.tinta.red < .5f)) C = paleta(n.claro);
         save(); escalar(); beginPath(); rect(0, 0, W, H + 40); fillPaint(linearGradient(0, 0, 0, H, C.fondo1, C.fondo2)); fill();
+        if (!licencia->activa()) { pantallaLicencia(); restore(); return; }
         const int cap = n.captura; const bool hay = R && voz, puede = hay && cap == capNada;
         // Encabezado
         tx(22, 35, "Antefrase", 27, fAncho, C.tinta); tx(174, 39, "YXC", 13, fMedio, C.tenue);
@@ -235,6 +237,66 @@ private:
         { const float x = 898; const bool on = modulo(x, 208, "Movimiento", pMovOn, C.blanco); perilla(x + 46, y + 84, 24, pFiltro, C.blanco, "Filtro que abre", true); perilla(x + 46, y + 149, 24, pTono, C.blanco, "Tono inicial", true); perilla(x + 46, y + 214, 24, pCrece, C.blanco, "Crecida", true); if (!on) velo(x, 208, y, hm); }
         restore();
     }
+    // ---- Activación ----
+    bool mirarLicencia() {
+        bool ya = false;
+        if (licencia->terminadas() != licV) {
+            licV = licencia->terminadas(); ya = true; avisoMal = true;
+            switch (licencia->ultimo()) {
+            case lic::rOk: decir("Listo, Antefrase quedó activado en esta computadora.", 6); break;
+            case lic::rNoSeGuardo: decir("Activado, pero no pude guardar la licencia: te la voy a pedir la próxima vez.", 10); break;
+            case lic::rNoExiste: avisoLic = "Gumroad no encontró esa clave. Fijate que esté entera, con los guiones."; break;
+            case lic::rDevuelta: avisoLic = "Esa compra se devolvió o está en disputa: la clave ya no vale."; break;
+            case lic::rSinLugar: avisoLic = "La clave ya se usó en " + std::to_string(lic::MAX_COMPUTADORAS) + " computadoras. Escribinos y te liberamos una."; break;
+            case lic::rSinConexion: avisoLic = "No pude conectarme. Revisá internet y probá de nuevo."; break;
+            case lic::rErrorServidor: avisoLic = "Gumroad contestó algo raro. Probá de nuevo en un rato."; break;
+            }
+        }
+        if (!licencia->activa() && t0 > tLic) { tLic = t0 + 1; licencia->releer(); ya = ya || licencia->activa(); }
+        return ya;
+    }
+    void ponerClave(const std::string& s) { clave = lic::normalizar(s).substr(0, 64); avisoLic.clear(); repaint(); }
+    void pegar() {
+        std::string s = lic::leerPortapapeles();
+#ifndef _WIN32
+        size_t k = 0; if (const void* d = getClipboard(k)) s.assign(static_cast<const char*>(d), k);
+#endif
+        if (lic::normalizar(s).empty()) { avisoLic = "No hay ninguna clave copiada."; avisoMal = true; repaint(); } else ponerClave(s);
+    }
+    void activarLicencia() {
+        if (licencia->activar(clave)) { avisoLic = "Consultando a Gumroad…"; avisoMal = false; }
+        else if (!licencia->ocupado()) { avisoLic = "Pegá la clave que te llegó con la compra."; avisoMal = true; }
+        repaint();
+    }
+    void pantallaLicencia() {
+        const float w = 580, h = 318, x = (W - w) / 2, y = (H - h) / 2 - 20, m = x + 30; const bool libre = !licencia->ocupado();
+        tx(22, 35, "Antefrase", 27, fAncho, C.tinta); tx(174, 39, "YXC", 13, fMedio, C.tenue);
+        sombra(x, y, w, h, 18, 5, 14, C.sombra); caja(x, y, w, h, 18, linearGradient(0, y, 0, y + h, C.mod1, C.mod2)); filo(x, y, w, h, 18);
+        tx(m, y + 42, "Activá Antefrase", 24, fAncho, C.tinta);
+        fontFaceId(fMedio); fontSize(15); fillColor(C.tenue); textAlign(ALIGN_LEFT | ALIGN_TOP); textLineHeight(1.3f);
+        textBox(m, y + 68, w - 60, "Pegá la clave que te llegó con la compra. Se activa una sola vez, con internet. Mientras tanto, el audio pasa sin cambios.");
+        hundido(m, y + 126, w - 60 - 110, 44, 11); const bool vacia = clave.empty(); Color g = C.tenue; if (vacia) g.alpha = .55f;
+        save(); intersectScissor(m, y + 126, w - 60 - 118, 44); tx(m + 14, y + 148, vacia ? "XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" : clave, 14.5f, vacia ? fMedio : fFuerte, vacia ? g : C.tinta); restore();
+        if (libre) zona(m, y + 126, w - 60 - 110, 44, zClave);
+        boton(x + w - 30 - 100, y + 126, 100, 44, "Pegar", zPegar, 0, 0, libre, 15);
+        tx(m, y + 194, avisoLic, 14, fMedio, avisoMal ? C.coral : C.tenue);
+        { const float by = y + h - 74; apagar(!libre); sombra(m, by, 140, 44, 11, 2, 6, C.sombra); caja(m, by, 140, 44, 11, linearGradient(0, by, 0, by + 44, rgb(0x5a74ff), rgb(0x1f3bff))); if (libre && encima(m, by, 140, 44)) caja(m, by, 140, 44, 11, rgb(0xffffff, .1f)); tx(m + 70, by + 22, libre ? "Activar" : "Activando…", 15, fFuerte, rgb(0xffffff), ALIGN_CENTER); apagar(false); if (libre) zona(m, by, 140, 44, zActivar);
+          boton(m + 152, by, 190, 44, "Comprar una clave", zComprar, 0, 0, true, 15); }
+    }
+    bool onCharacterInput(const CharacterInputEvent& ev) override {
+        if (licencia->activa() || licencia->ocupado() || (ev.mod & (kModifierControl | kModifierAlt | kModifierSuper))) return false;
+        const std::string s = lic::normalizar(ev.string); if (s.empty()) return false;
+        ponerClave(clave + s); return true;
+    }
+    bool teclaLicencia(const KeyboardEvent& ev) {
+        if (!ev.press || licencia->ocupado()) return false;
+        if (ev.key == kKeyBackspace) { if (!clave.empty()) ponerClave(clave.substr(0, clave.size() - 1)); return true; }
+        if (ev.key == kKeyDelete) { ponerClave(""); return true; }
+        if (ev.key == kKeyEnter) { activarLicencia(); return true; }
+        if ((ev.mod & kModifierControl) && (ev.key == 'v' || ev.key == 'V')) { pegar(); return true; }
+        return false;
+    }
+
     void velo(float x, float w, float y, float h) { Color c = C.mod2; c.alpha = .6f; caja(x + 2, y + 46, w - 4, h - 48, 16, c); }
 
     // ---- Mouse ----
@@ -250,6 +312,7 @@ private:
             if (z.q == zPerilla) { if (doble) { fijar(z.a, z.a == pSalida ? 0.f : ajustesDe(M.preset, n.ajustes()).v[z.a]); asentar(); apr.q = zNada; zUlt.q = zNada; return true; } valArr = n.par[z.a]; editParameter(uint32_t(z.a), true); if (z.a == pSalida) deslizar(); return true; }
             if (z.q == zOnda && R && voz) { const Med m = med(); const double t = tiempoEn(mx), px = m.tot / SW; const auto c = cortes(); int k = -1; double d = 9 * px; for (size_t j = 0; j < c.size(); ++j) if (std::fabs(c[j] - t) < d) { d = std::fabs(c[j] - t); k = int(j); } tArr = t; entArr = M.entrada; arrCorte = k >= 0; if (arrCorte) { aMano(); sel = k; } repaint(); return true; }
             if (z.q == zArrastrar) return true;
+            if (!licencia->activa()) getWindow().focus(); // si no, el host se queda con el teclado
             hacer(z); repaint(); return true;
         }
         const Zona z = apr; apr.q = zNada;
@@ -276,7 +339,7 @@ private:
         mx = float(ev.pos.getX()) / esc(); my = float(ev.pos.getY()) / esc(); const int i = buscar(); if (i < 0 || zonas[size_t(i)].q != zPerilla) return false;
         const int p = zonas[size_t(i)].a; const float d = ev.delta.getY() > 0 ? 1.f : -1.f; fijar(p, n.par[p] + d * ((ev.mod & kModifierShift) || p == pTono || p == pSalida ? 1.f : 3.f)); asentar(); return true;
     }
-    bool onKeyboard(const KeyboardEvent& ev) override { if (ev.press && (ev.key == kKeyDelete || ev.key == kKeyBackspace) && sel >= 0) { hacer({0, 0, 0, 0, zBorrar, 0, 0}); return true; } return false; }
+    bool onKeyboard(const KeyboardEvent& ev) override { if (!licencia->activa()) return teclaLicencia(ev); if (ev.press && (ev.key == kKeyDelete || ev.key == kKeyBackspace) && sel >= 0) { hacer({0, 0, 0, 0, zBorrar, 0, 0}); return true; } return false; }
 
     void hacer(const Zona& z) {
         switch (z.q) {
@@ -298,6 +361,9 @@ private:
         case zBorrar: if (sel >= 0 && sel < int(M.cortes.size())) { M.cortes.erase(M.cortes.begin() + sel); sel = -1; marcas(); asentar(); } break;
         case zVariante: fijar(pSemilla, e(pSemilla) >= 999 ? 1.f : float(e(pSemilla) + 1)); asentar(); break;
         case zEjemplo: { std::vector<float> x; double sr; if (leerMp3(voz_ejemplo, sizeof voz_ejemplo, x, sr)) n.cargar(std::move(x), sr, "Voz de ejemplo, sintética", false, 0, n.bpm); break; }
+        case zPegar: pegar(); break;
+        case zActivar: activarLicencia(); break;
+        case zComprar: lic::abrirWeb(lic::URL_COMPRAR); break;
         default: break;
         }
     }
