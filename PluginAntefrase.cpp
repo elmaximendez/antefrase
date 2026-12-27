@@ -22,6 +22,7 @@ String PluginAntefrase::getState(const char* key) const { return std::strcmp(key
 void PluginAntefrase::setState(const char* key, const char* value) { if (std::strcmp(key, "sesion") == 0) n.abrir(value); }
 
 void PluginAntefrase::run(const float** in, float** out, uint32_t frames) {
+    if (!lic->activa()) { for (int c = 0; c < 2; ++c) if (out[c] != in[c]) std::memmove(out[c], in[c], frames * sizeof(float)); return; } // sin activar, el audio pasa intacto
     const TimePosition& t = getTimePosition(); const double bpm = t.bbt.beatsPerMinute > 20 ? t.bbt.beatsPerMinute : 120;
     // barStartTick trae la posición cruda en negras (ver parche del framework); si falta, se deduce de las muestras
     const double beat = t.bbt.valid ? t.bbt.barStartTick : double(t.frame) / getSampleRate() * bpm / 60;

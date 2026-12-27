@@ -3,3 +3,6 @@ Framework: https://github.com/DISTRHO/DPF, commit 4238e1c7f0351bbe488d79f0899c54
 2. En Ubuntu: apt install g++-mingw-w64-x86-64-posix make
 3. ./win.sh  -> deja el VST3 en ../bin_win
 Pruebas: test/motor.cpp, test/nucleo.cpp y test/host.cpp (usan rutas de la maquina donde se escribieron).
+Activacion: Licencia.hpp y Licencia.cpp (clave de Gumroad, 3 equipos, queda en %APPDATA%\Antefrase\licencia.txt).
+Sus pruebas: g++ -std=c++17 test/licencia.cpp Licencia.cpp -pthread (no usan internet ni gastan claves).
+Para ver la ventana en Linux: compilar con CXXFLAGS=-DAF_LICENCIA_FALSA; la clave PRUEBA-OK activa. No usar esa opcion para distribuir.
